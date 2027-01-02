@@ -1,1 +1,0 @@
-from rvc.separation.models.scnet_unofficial.scnet import SCNet

@@ -1,5 +1,5 @@
-"""Music source separation (vocals / instrumental), based on ZFTurbo's code."""
+"""Backward-compatible alias for the standalone :mod:`uvr` package."""
 
-from rvc.separation.separator import PRESETS, Separator
+from uvr import PRESETS, Separator, UVRPipeline
 
-__all__ = ["Separator", "PRESETS"]
+__all__ = ["Separator", "UVRPipeline", "PRESETS"]

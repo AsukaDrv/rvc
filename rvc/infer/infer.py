@@ -76,7 +76,7 @@ class RVC:
         self.config = config or Config()
         self.index = index
         self._logger = get_logger("RVC")
-        self._separator = None
+        self._pipeline = None
         self._logger.info(f"Loading voice model: {model}")
         self._engine = VoiceConverter(self.config, str(model), sid)
 
@@ -97,23 +97,19 @@ class RVC:
 
     run = convert
 
-    def cover(self, song_path, output_path="cover.wav", *, keep_stems=None,
-              vocal_gain_db=0.0, instrumental_gain_db=0.0, separator=None, **options):
-        """Replace the singer of ``song_path`` with this voice."""
+    def cover(self, song, output_path="cover.wav", *, pipeline=None, **options):
+        """Full AI cover of a file or link. See :func:`rvc.cover.cover_song`."""
         from rvc.cover import cover_song
-        from rvc.separation import Separator
+        from uvr import UVRPipeline
 
-        if not os.path.isfile(song_path):  # fail before loading the separator
-            raise FileNotFoundError(f"Song not found: {song_path}")
-        if separator is None:
-            self._separator = self._separator or Separator(device=self.config.device)
-            separator = self._separator
-        return cover_song(self, separator, song_path, output_path, keep_stems,
-                          vocal_gain_db, instrumental_gain_db, options)
+        if pipeline is None:
+            self._pipeline = self._pipeline or UVRPipeline(device=self.config.device)
+            pipeline = self._pipeline
+        return cover_song(self, pipeline, song, output_path, **options)
 
     def close(self):
         """Release GPU memory."""
-        self._separator = None
+        self._pipeline = None
         self._engine.cleanup()
 
     cleanup = close

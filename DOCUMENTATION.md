@@ -261,8 +261,21 @@ with RVC("voice.pth", config, index="voice.index") as rvc:
 |--------|-------------|
 | `RVC(model, config=None, index=None, sid=0, log_level=None)` | Load the voice model. Raises `FileNotFoundError` if the `.pth` file is missing. |
 | `rvc.convert(input_path, output_path="output.wav", **options)` | Convert a file and return its path. For a folder, results are saved as `<name>_output.<format>` and a list of paths is returned. A missing input raises `FileNotFoundError`. |
-| `rvc.cover(song_path, output_path="cover.wav", keep_stems=None, vocal_gain_db=0, instrumental_gain_db=0, **options)` | Separate the song, convert the vocals and mix them back. The separation model is loaded once. |
+| `rvc.cover(song, output_path="cover.wav", **options)` | Full AI cover of a file or link. See the options below. |
 | `rvc.close()` | Free GPU memory (automatic with `with`) |
+
+**Cover options** (`rvc.cover`, besides the conversion options below):
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `pitch_all` | `0` | Transpose the whole song, semitones |
+| `vocal_gain_db`, `backup_gain_db`, `instrumental_gain_db` | `0` | Level of each track |
+| `reverb_room_size`, `reverb_wet`, `reverb_dry`, `reverb_damping` | `0.15`, `0.2`, `0.8`, `0.7` | Reverb on the new voice |
+| `keep_stems` | `None` | Folder that caches the separated stems per song |
+| `pipeline` | `None` | Your own `uvr.UVRPipeline(...)`, e.g. `karaoke=False` or `keep_loaded=True` |
+
+For covers, `volume_envelope` defaults to `0.25` and `protect` to `0.33`.
+Separation alone is available from the `uvr` package and command (see the README).
 
 **Options** (keyword arguments for `convert` and `cover`; the defaults live in `rvc.infer.infer.DEFAULT_OPTIONS`):
 

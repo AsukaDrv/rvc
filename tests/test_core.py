@@ -4,7 +4,7 @@ import torch
 from ml_collections import ConfigDict
 
 from rvc.cover import mix_tracks
-from rvc.separation.utils import demix
+from uvr.utils import demix
 
 
 def test_demix_identity_reconstructs_input_with_batches():
@@ -57,41 +57,48 @@ def test_rvc_class_converts_with_tiny_random_model(tmp_path, monkeypatch):
         assert written and all(p.endswith("_output.wav") for p in written)
 
 
-def test_make_cover_passes_options_through(tmp_path, monkeypatch):
+def test_mdx_chunking_reconstructs_audio():
+    from uvr.mdx import MDXNet
+
+    class Identity:
+        def get_inputs(self):
+            return [type("I", (), {"name": "input"})]
+
+        def run(self, _, feed):
+            return [feed["input"]]
+
+    model = MDXNet(None, dim_f=2048, dim_t=64, n_fft=4096, compensate=1.0, session=Identity())
+    t = np.arange(150000) / 44100
+    wave = (0.5 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)[None].repeat(2, 0)
+    out = model.process(wave, denoise=False)
+    assert out.shape == wave.shape
+    np.testing.assert_allclose(out[:, 4096:-4096], wave[:, 4096:-4096], atol=1e-3)
+
+
+def test_cover_chain_pitch_and_stem_cache(tmp_path):
     import shutil
 
-    import rvc.separation
-    from rvc import RVC, make_cover
-    from rvc.infer import infer
+    from rvc.cover import cover_song
 
-    class FakeSeparator:
-        def __init__(self, **_):
-            pass
+    folders = []
 
-        def separate(self, song, out_dir):
-            paths = {k: f"{out_dir}/{k}.wav" for k in ("vocals", "instrumental")}
-            for path in paths.values():
-                shutil.copy(song, path)
+    class Pipeline:
+        karaoke = dereverb = True
+
+        def run(self, song, out_dir, reuse):
+            folders.append(out_dir)
+            paths = {}
+            for name in ("instrumental", "backing", "lead_dry"):
+                paths[name] = str(tmp_path / f"{name}.wav")
+                shutil.copy(song, paths[name])
             return paths
 
-    class FakeEngine:
-        def __init__(self, *_):
-            pass
-
-        def convert_audio(self, source, target, **options):
-            assert options["pitch"] == 5
+    class Voice:
+        def convert(self, source, target, **options):
+            assert options["pitch"] == 14 and options["protect"] == 0.33
             shutil.copy(source, target)
 
-        def cleanup(self):
-            pass
-
-    monkeypatch.setattr(rvc.separation, "Separator", FakeSeparator)
-    monkeypatch.setattr(infer, "VoiceConverter", FakeEngine)
-    monkeypatch.setattr(RVC, "_options", lambda self, options: options)
-    config = type("C", (), {"device": "cpu"})()
-    (tmp_path / "voice.pth").touch()
-    sf.write(tmp_path / "song.wav", np.zeros((1000, 2)), 44100)
-    out = make_cover(str(tmp_path / "song.wav"), str(tmp_path / "voice.pth"),
-                     str(tmp_path / "cover.wav"), config=config, pitch=5,
-                     keep_stems=str(tmp_path))
-    assert sf.info(out).frames == 1000
+    sf.write(tmp_path / "song.wav", 0.1 * np.ones((44100, 2)), 44100)
+    out = cover_song(Voice(), Pipeline(), str(tmp_path / "song.wav"), str(tmp_path / "c.mp3"),
+                     pitch=12, pitch_all=2, keep_stems=str(tmp_path / "cache"))
+    assert sf.info(out).samplerate == 44100 and folders[0].startswith(str(tmp_path / "cache"))

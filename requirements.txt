@@ -33,3 +33,4 @@ pyyaml
 beartype
 rotary-embedding-torch
 packaging
+pedalboard

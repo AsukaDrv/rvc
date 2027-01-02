@@ -75,6 +75,7 @@ api = [
     "uvicorn>=0.23.0",
     "python-multipart>=0.0.6",
 ]
+youtube = ["yt-dlp"]
 # extra separation architectures
 separation-extra = [
     "demucs",
@@ -84,7 +85,6 @@ separation-extra = [
     "pytorch-lightning",
     "torchmetrics",
     "torch-audiomentations",
-    "pedalboard",
     "spafe",
     "pandas",
 ]
@@ -98,7 +98,8 @@ dev = [
 
 [project.scripts]
 rvc = "rvc.cli:main"
-uvr-cli = "rvc.separation.inference:proc_file"
+uvr = "uvr.cli:main"
+uvr-cli = "uvr.inference:proc_file"
 rvc-api = "rvc.api.app:main"
 
 [project.urls]
@@ -108,7 +109,7 @@ Issues = "https://github.com/uziproj/rvc/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["rvc*"]
+include = ["rvc*", "uvr*"]
 
 [tool.black]
 line-length = 100

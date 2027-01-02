@@ -13,23 +13,43 @@ A simple, high-quality voice conversion tool focused on simplicity and ease of u
 
 ## Separation & AI cover
 
-RVC and music source separation ship in one package (`pip install .`).
+### UVR (works on its own)
 
 ```bash
-rvc cover -i song.mp3 -m voice.pth -idx voice.index -p 0 -o cover.wav
-rvc separate -i song.mp3 -o separated/
-rvc -i vocals.wav -m voice.pth -o out.wav     # plain conversion, as before
-rvc models --sort_by vocals --limit 10        # separation model leaderboard
+uvr -i song.mp3 -o separated/          # vocals + instrumental (BS-Roformer)
+uvr -i song.mp3 -m voc_ft              # pick a model, see `uvr --list`
+uvr -i song.mp3 -o stems/ --full       # vocals, instrumental, lead, backing, lead_dry
 ```
 
 ```python
-from rvc import make_cover
-make_cover("song.mp3", "voice.pth", "cover.wav", pitch=0)
+from uvr import separate, Separator, UVRPipeline
+
+separate("song.mp3")
+Separator("karaoke").separate("vocals.wav")
+UVRPipeline().run("song.mp3", "stems")
 ```
 
-The default BS-Roformer model (several hundred MB) is downloaded to
-`assets/separation/` on first use. Other architectures need
-`pip install ".[separation-extra]"`. Only use voices you have permission to use.
+### Full AI cover
+
+`UVR-MDX-NET Voc_FT` -> `KARA_2` (lead/backing) -> `Reverb_HQ` (de-reverb) ->
+`Inst_HQ_4` -> RVC -> high-pass, compressor, reverb -> mix.
+
+```bash
+rvc cover -i song.mp3 -m voice.pth -idx voice.index -p 12 -o cover.mp3
+rvc cover -i "https://youtu.be/VIDEO_ID" -m voice.pth --keep_stems stems/
+```
+
+```python
+from rvc import RVC
+
+with RVC("voice.pth", index="voice.index") as rvc:
+    rvc.cover("song.mp3", "cover.mp3", pitch=12, pitch_all=0, backup_gain_db=-2)
+```
+
+`pitch` moves only the new voice and `pitch_all` the whole song (semitones). Links need
+`pip install ".[youtube]"`. Models are downloaded to `assets/separation/` on first use.
+The method follows [AICoverGen](https://github.com/SociallyIneptWeeb/AICoverGen).
+Only use voices and songs you have permission to use.
 
 ## Key Features
 
