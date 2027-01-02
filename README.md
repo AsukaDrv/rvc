@@ -4,7 +4,7 @@
 
 A simple, high-quality voice conversion tool focused on simplicity and ease of use.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uziproj/rvc/blob/main/colab/rvc_demo.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AsukaDrv/rvc/blob/main/colab/rvc_demo.ipynb)
 [![Python 3.10-3.13](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -48,12 +48,12 @@ The default BS-Roformer model (several hundred MB) is downloaded to
 ### Try it in Google Colab
 Click the badge below to open a ready-to-run demo notebook — no local installation required:
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uziproj/rvc/blob/main/colab/rvc_demo.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AsukaDrv/rvc/blob/main/colab/rvc_demo.ipynb)
 
 ### Install
 
 ```bash
-pip install git+https://github.com/uziproj/rvc.git
+pip install git+https://github.com/AsukaDrv/rvc.git
 ```
 
 ### CLI
@@ -64,30 +64,17 @@ rvc -i input.wav -o output.wav -m model.pth -p 12
 
 ### Python API
 
-All public symbols are re-exported at the top level, so `from rvc import *` (or
-explicit imports like `from rvc import Config, RVClass`) is the recommended way
-to use the library.
-
-**Class form (recommended):**
-
 ```python
-from rvc import Config, RVClass
+from rvc import RVC
 
-# f0_method and embedder_model are set ONCE here in Config
-config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
-
-# The model is loaded once and reused. The `with` block frees GPU memory at the end.
-with RVClass(config, "model.pth") as rvc:
-    rvc.run("input.wav", "output.wav", pitch=12)          # one file
-    rvc.run("./audio_folder", pitch=12)                   # whole folder
-    rvc.run("tricky.wav", "out.wav", f0_method="crepe-large")  # override for one call
+with RVC("voice.pth", index="voice.index") as rvc:
+    rvc.convert("input.wav", "output.wav", pitch=12)   # one file
+    rvc.convert("./audio_folder", pitch=12)            # whole folder
+    rvc.cover("song.mp3", "cover.wav")                 # separate + convert + mix
 ```
 
-Every conversion option (`pitch`, `index_path`, `index_rate`, `protect`, `clean_audio`, ...)
-is a plain keyword argument. A misspelled option raises `TypeError` instead of being ignored.
-`f0_method` and `embedder_model` come from `Config` unless you pass them explicitly.
-Batch results are saved next to the originals as `<name>_output.<format>`.
-See [DOCUMENTATION.md](DOCUMENTATION.md#class-based-inference-recommended) for the full option list.
+`Config` is optional. Pass one to choose the F0 method or embedder:
+`RVC("voice.pth", Config(f0_method="fcpe"))`. Misspelled options raise `TypeError`.
 
 **Logging control:**
 
@@ -108,34 +95,7 @@ config = Config(log_level="debug")        # at construction time
 config.set_log_level("warning")           # change at runtime
 ```
 
-**Function form (still supported, backwards-compatible):**
-
-```python
-from rvc import Config, run_inference_script
-
-config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
-
-run_inference_script(
-    config=config,
-    input_path="input.wav",
-    output_path="output.wav",
-    pth_path="model.pth",
-    pitch=12,
-    f0_method="rmvpe",
-)
-```
-
-**Wildcard form (handy for notebooks):**
-
-```python
-from rvc import *
-
-print(__version__)          # "0.1.0"
-print(F0_METHODS[:3])       # ['pm', 'dio', 'mangio-crepe-tiny']
-
-config = Config()
-rvc = RVClass(config=config, pth_path="model.pth")
-```
+`RVClass` and `run_inference_script` from older scripts still work.
 
 ## Installation
 
@@ -143,12 +103,12 @@ rvc = RVClass(config=config, pth_path="model.pth")
 
 ### Option 1: Install from Git (Recommended)
 ```bash
-pip install git+https://github.com/uziproj/rvc.git
+pip install git+https://github.com/AsukaDrv/rvc.git
 ```
 
 ### Option 2: Install from Source (Development)
 ```bash
-git clone https://github.com/uziproj/rvc.git
+git clone https://github.com/AsukaDrv/rvc.git
 cd rvc
 pip install -e .
 ```
@@ -377,7 +337,7 @@ The following bugs have been identified and fixed in this repository:
 - **Missing `tqdm` dependency**: used in `utils.py` and `gdown.py` but never declared
 - **Missing API deps in `requirements.txt`**: `fastapi`, `uvicorn`, `python-multipart` were missing
 - **Unused deps**: `tkinter-embed` and `customtkinter` declared but never imported — removed
-- **Wrong GitHub URLs**: `pyproject.toml`, README, DOCUMENTATION, Colab notebook, and LICENSE all pointed to `SawitProject/rvc` instead of `uziproj/rvc`
+- **Wrong GitHub URLs**: `pyproject.toml`, README, DOCUMENTATION, Colab notebook, and LICENSE all pointed to `SawitProject/rvc` instead of `AsukaDrv/rvc`
 - **Hop-length tip wrong**: docs claimed default was `128`; actual default is `64`
 - **No top-level exports**: users had to write `from rvc.infer.infer import run_inference_script` / `from rvc.lib.config import Config` etc. — added re-exports so `from rvc import *` and `from rvc import Config, run_inference_script` both work
 - **No class-based API**: `run_inference_script` reloaded the model on every call — added `RVClass` class so the model loads once and `.run()` can be called many times (with context-manager support for auto cleanup)

@@ -1,7 +1,7 @@
 """Batch voice conversion.
 
 Convert every audio file in a directory using a single loaded model.
-The model is loaded ONCE (in RVClass.__init__) and reused for every file.
+The model is loaded ONCE (in RVC.__init__) and reused for every file.
 
 Usage:
     python examples/batch.py ./audio_in model.pth
@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from rvc import Config, RVClass
+from rvc import Config, RVC
 
 
 def infer_batch(input_dir, model_path, pitch=0, f0_method="rmvpe",
@@ -43,10 +43,10 @@ def infer_batch(input_dir, model_path, pitch=0, f0_method="rmvpe",
         log_level=log_level,
     )
 
-    with RVClass(config=config, pth_path=model_path) as rvc:
-        # rvc.run() auto-detects directory input and switches to batch mode.
+    with RVC(model_path, config) as rvc:
+        # rvc.convert() auto-detects directory input and switches to batch mode.
         # Output files are written next to each input as <name>_output.<ext>.
-        rvc.run(
+        rvc.convert(
             input_path=input_dir,
             pitch=pitch,
             index_path=index_path,

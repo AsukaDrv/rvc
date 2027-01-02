@@ -31,12 +31,12 @@ RVC (Retrieval-based Voice Conversion) is a simple, high-quality voice conversio
 
 #### Option 1: Install from Git (Recommended)
 ```bash
-pip install git+https://github.com/uziproj/rvc.git
+pip install git+https://github.com/AsukaDrv/rvc.git
 ```
 
 #### Option 2: Install from Source (Development)
 ```bash
-git clone https://github.com/uziproj/rvc.git
+git clone https://github.com/AsukaDrv/rvc.git
 cd rvc
 pip install -e .
 ```
@@ -218,14 +218,14 @@ the library is the explicit form (pick only what you need) or the wildcard form
 (`from rvc import *`) when experimenting:
 
 ```python
-from rvc import Config, RVClass, run_inference_script, VoiceConverter, Generator, Autotune, F0_METHODS, load_audio
+from rvc import Config, RVC, run_inference_script, VoiceConverter, Generator, Autotune, F0_METHODS, load_audio
 # or, equivalently:
 # from rvc import *
 ```
 
 | Symbol | Source module | Purpose |
 |--------|---------------|---------|
-| `RVClass` | `rvc.infer.infer` | **Recommended high-level class** — load model once, convert many times |
+| `RVC` | `rvc.infer.infer` | **Main class**: convert and cover with one loaded model |
 | `run_inference_script` / `infer_main` | `rvc.infer.infer` | One-shot functional wrapper around `RVClass` (backwards-compat) |
 | `Config` | `rvc.lib.config` | Device + eager model loading configuration |
 | `VoiceConverter` | `rvc.infer.cli` | Low-level stateful converter (used internally by `RVClass`) |
@@ -244,43 +244,27 @@ asks for it. To use the REST API, import it directly:
 from rvc.api.app import app, main as api_main
 ```
 
-### Class-based inference (recommended)
-
-`RVClass` loads the model once in the constructor. Call `.run()` as many times as
-you like. A file or a folder is detected automatically from `input_path`.
-
-`f0_method` and `embedder_model` are **not** parameters of `RVClass(...)`. They come
-from `Config` and can be overridden per call.
+### The `RVC` class
 
 ```python
-from rvc import Config, RVClass
+from rvc import RVC, Config
 
-config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
+config = Config(embedder_model="contentvec_base", f0_method="rmvpe")  # optional
 
-with RVClass(config, "model.pth") as rvc:
-    rvc.run("input.wav", "output.wav", pitch=12)                    # one file
-    rvc.run("./audio_folder", pitch=12)                             # whole folder
-    rvc.run("tricky.wav", "out.wav", f0_method="crepe-large")       # override for one call
-
-    # Or call the specific methods:
-    rvc.convert("in.wav", "out.wav", pitch=12)
-    rvc.convert_batch("./audio_folder", pitch=12)
+with RVC("voice.pth", config, index="voice.index") as rvc:
+    rvc.convert("input.wav", "output.wav", pitch=12)
+    rvc.convert("./audio_folder", pitch=12)
+    rvc.cover("song.mp3", "cover.wav", pitch=0, keep_stems="stems")
 ```
-
-The `with` block releases GPU memory when you are done. Without it, call `rvc.cleanup()`.
-
-#### `RVClass` API reference
 
 | Method | Description |
 |--------|-------------|
-| `RVClass(config, pth_path, sid=0, log_level=None)` | Load the voice model. Raises `FileNotFoundError` if `pth_path` is not a `.pth` file. |
-| `rvc.run(input_path, output_path="./output.wav", **options)` | Folder if `input_path` is a directory, otherwise a single file |
-| `rvc.convert(input_path, output_path="./output.wav", **options)` | Convert one file. Returns `False` if the input does not exist. |
-| `rvc.convert_batch(input_dir, **options)` | Convert every audio file in `input_dir`. Results are saved as `<name>_output.<export_format>` in the same folder. Old `*_output` files are skipped. |
-| `rvc.cleanup()` | Free GPU memory |
-| `with RVClass(...) as rvc:` | Same as above, called automatically on exit |
+| `RVC(model, config=None, index=None, sid=0, log_level=None)` | Load the voice model. Raises `FileNotFoundError` if the `.pth` file is missing. |
+| `rvc.convert(input_path, output_path="output.wav", **options)` | Convert a file and return its path. For a folder, results are saved as `<name>_output.<format>` and a list of paths is returned. A missing input raises `FileNotFoundError`. |
+| `rvc.cover(song_path, output_path="cover.wav", keep_stems=None, vocal_gain_db=0, instrumental_gain_db=0, **options)` | Separate the song, convert the vocals and mix them back. The separation model is loaded once. |
+| `rvc.close()` | Free GPU memory (automatic with `with`) |
 
-**Options** (keyword arguments for `run`, `convert` and `convert_batch`; the defaults live in `rvc.infer.infer.DEFAULT_OPTIONS`):
+**Options** (keyword arguments for `convert` and `cover`; the defaults live in `rvc.infer.infer.DEFAULT_OPTIONS`):
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -308,24 +292,10 @@ The `with` block releases GPU memory when you are done. Without it, call `rvc.cl
 
 Any other keyword raises `TypeError` (for example `pich=3`).
 
-### Function-based inference (backwards-compatible)
+### Older names
 
-`run_inference_script` / `infer_main` load the model, convert, and free it again in one call.
-Use `RVClass` when you convert more than one file.
-
-```python
-from rvc import Config, run_inference_script
-
-config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
-
-run_inference_script(
-    config=config,
-    pth_path="model.pth",
-    input_path="input.wav",
-    output_path="output.wav",
-    pitch=12,
-)
-```
+`RVClass(config, pth_path)`, `rvc.run(...)`, `run_inference_script(...)` and `infer_main(...)`
+still work. `convert` now returns the output path and raises on a missing input.
 
 ### Using VoiceConverter Directly (low-level)
 
@@ -491,11 +461,10 @@ logger.info("Doing something")
 
 A ready-to-run Colab notebook is available for quick testing without local installation:
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/uziproj/rvc/blob/main/colab/rvc_demo.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AsukaDrv/rvc/blob/main/colab/rvc_demo.ipynb)
 
 The notebook has five steps: install, download a model (a `.zip` or `.pth` link), provide input audio
-(upload or URL), convert with `RVClass`, then play and download the result. To convert several files,
-pass a folder to `rvc.run(...)`.
+(upload or URL), then either convert a vocal track or make a full AI cover of a song, and play and download the result.
 
 ## REST API
 
@@ -922,13 +891,13 @@ These bugs were discovered while auditing the package for v0.1.1. They prevented
 
 #### BUG 33: `pyproject.toml` URLs point to wrong GitHub organization
 - **File**: `pyproject.toml`
-- **Description**: `[project.urls]` pointed to `github.com/SawitProject/rvc` for Homepage / Repository / Issues, but the canonical repo is `github.com/uziproj/rvc`. `pip show rvc -v` displayed broken links.
-- **Fix**: Updated all three URLs to `https://github.com/uziproj/rvc`.
+- **Description**: `[project.urls]` pointed to `github.com/SawitProject/rvc` for Homepage / Repository / Issues, but the canonical repo is `github.com/AsukaDrv/rvc`. `pip show rvc -v` displayed broken links.
+- **Fix**: Updated all three URLs to `https://github.com/AsukaDrv/rvc`.
 
 #### BUG 34: Documentation references wrong GitHub URL
 - **Files**: `README.md`, `DOCUMENTATION.md`, `colab/rvc_demo.ipynb`, `LICENSE`
 - **Description**: Multiple badges, install commands, and "see the documentation" links pointed to `github.com/SawitProject/rvc`. The Colab badge, the troubleshooting install snippet, the Colab notebook footer, and the LICENSE copyright notice were all affected.
-- **Fix**: Replaced every `SawitProject/rvc` occurrence with `uziproj/rvc`.
+- **Fix**: Replaced every `SawitProject/rvc` occurrence with `AsukaDrv/rvc`.
 
 #### BUG 35: DOCUMENTATION.md hop_length tip was misleading
 - **File**: `DOCUMENTATION.md`
@@ -1011,7 +980,7 @@ These bugs were discovered while auditing the package for v0.1.1. They prevented
   python -m venv venv
   source venv/bin/activate  # Linux/macOS
   venv\Scripts\activate     # Windows
-  pip install git+https://github.com/uziproj/rvc.git
+  pip install git+https://github.com/AsukaDrv/rvc.git
   ```
 
 - **Problem**: PyTorch installation fails

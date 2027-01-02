@@ -28,34 +28,24 @@ def mix_tracks(vocals_path, instrumental_path, output_path,
     return output_path
 
 
-def make_cover(song_path, model_path, output_path="cover.wav", *, separator=None,
-               config=None, keep_stems=None, vocal_gain_db=0.0,
-               instrumental_gain_db=0.0, **rvc_options):
-    """Replace the singer in ``song_path`` with the RVC voice in ``model_path``.
-
-    ``rvc_options`` are the same keywords as :meth:`rvc.RVClass.convert`
-    (``pitch``, ``index_path``, ``index_rate``, ...). Set ``keep_stems`` to a
-    folder to keep the intermediate files.
-    """
-    from rvc.infer.infer import RVClass
-    from rvc.lib.config import Config
-    from rvc.separation import Separator
-
-    # Fail before the slow separation step, not after it.
-    if not os.path.isfile(song_path):
-        raise FileNotFoundError(f"Song not found: {song_path}")
-    if not (os.path.isfile(model_path) and model_path.endswith(".pth")):
-        raise FileNotFoundError(f"Voice model (.pth) not found: {model_path}")
-
-    config = config or Config()
-    separator = separator or Separator(device=config.device)
-
+def cover_song(rvc, separator, song_path, output_path, keep_stems,
+               vocal_gain_db, instrumental_gain_db, options):
+    """Separate, convert and mix. Use :meth:`rvc.RVC.cover` or :func:`make_cover`."""
     with tempfile.TemporaryDirectory() as tmp:
         work = keep_stems or tmp
         stems = separator.separate(song_path, work)
         converted = os.path.join(work, "vocals_converted.wav")
-        with RVClass(config, model_path) as rvc:
-            rvc.convert(stems["vocals"], converted, **{**rvc_options, "export_format": "wav"})
+        rvc.convert(stems["vocals"], converted, **{**options, "export_format": "wav"})
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         return mix_tracks(converted, stems["instrumental"], output_path,
                           vocal_gain_db, instrumental_gain_db)
+
+
+def make_cover(song_path, model_path, output_path="cover.wav", *, config=None, **options):
+    """One-shot version of :meth:`rvc.RVC.cover`."""
+    from rvc.infer.infer import RVC
+
+    if not os.path.isfile(song_path):
+        raise FileNotFoundError(f"Song not found: {song_path}")
+    with RVC(model_path, config) as rvc:
+        return rvc.cover(song_path, output_path, **options)

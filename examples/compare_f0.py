@@ -1,7 +1,7 @@
 """Demonstrate per-call f0_method override.
 
 Shows that f0_method is set ONCE on Config, but can be overridden per-call
-by passing it explicitly to rvc.run(f0_method=...). Useful for A/B testing
+by passing it explicitly to rvc.convert(f0_method=...). Useful for A/B testing
 different pitch extractors on the same audio.
 
 Usage:
@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-from rvc import Config, RVClass, F0_METHODS
+from rvc import Config, RVC, F0_METHODS
 
 
 def compare_f0_methods(input_path, model_path, output_dir,
@@ -34,7 +34,7 @@ def compare_f0_methods(input_path, model_path, output_dir,
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    # Default F0 method is rmvpe — this is what gets used when rvc.run()
+    # Default F0 method is rmvpe — this is what gets used when rvc.convert()
     # does NOT pass f0_method explicitly.
     config = Config(
         embedder_model=embedder_model,
@@ -46,7 +46,7 @@ def compare_f0_methods(input_path, model_path, output_dir,
     print(f"Comparing: {list(methods)}")
     print()
 
-    with RVClass(config=config, pth_path=model_path) as rvc:
+    with RVC(model_path, config) as rvc:
         for method in methods:
             if method not in F0_METHODS:
                 print(f"  [SKIP] Unknown F0 method: {method}")
@@ -59,7 +59,7 @@ def compare_f0_methods(input_path, model_path, output_dir,
 
             # Override f0_method for THIS call only — Config's value
             # stays as 'rmvpe' for subsequent calls that don't pass it.
-            rvc.run(
+            rvc.convert(
                 input_path=input_path,
                 output_path=output_path,
                 pitch=pitch,

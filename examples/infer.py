@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from rvc import Config, RVClass
+from rvc import Config, RVC
 
 
 def infer(input_path, model_path, output_path, pitch=0, f0_method="rmvpe",
@@ -24,7 +24,7 @@ def infer(input_path, model_path, output_path, pitch=0, f0_method="rmvpe",
         output_path: Path to write converted audio.
         pitch: Pitch shift in semitones (e.g. 12 = +1 octave).
         f0_method: F0 extraction method. Set on Config; override per-call
-            by passing it to rvc.run(f0_method=...).
+            by passing it to rvc.convert(f0_method=...).
         embedder_model: Voice embedder model. Set on Config.
         index_path: Optional .index file for feature retrieval.
         index_rate: Feature retrieval ratio (0.0-1.0).
@@ -37,10 +37,10 @@ def infer(input_path, model_path, output_path, pitch=0, f0_method="rmvpe",
         log_level=log_level,
     )
 
-    # RVClass inherits them — no need to repeat
-    with RVClass(config=config, pth_path=model_path) as rvc:
+    # RVC inherits them — no need to repeat
+    with RVC(model_path, config) as rvc:
         # Only per-conversion params here
-        rvc.run(
+        rvc.convert(
             input_path=input_path,
             output_path=output_path,
             pitch=pitch,

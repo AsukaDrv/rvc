@@ -1,6 +1,6 @@
 """Convert the same audio with multiple pitch shifts.
 
-Demonstrates that RVClass loads the model ONCE and reuses it across
+Demonstrates that RVC loads the model ONCE and reuses it across
 many .run() calls — no need to reload the .pth between conversions.
 
 Usage:
@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-from rvc import Config, RVClass
+from rvc import Config, RVC
 
 
 def infer_multi_pitch(input_path, model_path, output_dir, pitches=(-12, 0, 12),
@@ -41,7 +41,7 @@ def infer_multi_pitch(input_path, model_path, output_dir, pitches=(-12, 0, 12),
     )
 
     # Model loaded ONCE here, reused for every pitch
-    with RVClass(config=config, pth_path=model_path) as rvc:
+    with RVC(model_path, config) as rvc:
         for pitch in pitches:
             output_path = os.path.join(
                 output_dir,
@@ -49,7 +49,7 @@ def infer_multi_pitch(input_path, model_path, output_dir, pitches=(-12, 0, 12),
             )
             print(f"\n--- Converting with pitch = {pitch:+d} ---")
 
-            rvc.run(
+            rvc.convert(
                 input_path=input_path,
                 output_path=output_path,
                 pitch=pitch,

@@ -4,7 +4,7 @@ Shows how to control RVC's log output via:
   - Config(log_level=...)
   - Config.set_log_level(...) at runtime
   - set_log_level() standalone function
-  - RVClass(log_level=...) per-instance override
+  - RVC(log_level=...) per-instance override
 
 Usage:
     python examples/logging_levels.py input.wav model.pth
@@ -13,7 +13,7 @@ Usage:
 import sys
 from pathlib import Path
 
-from rvc import Config, RVClass, set_log_level, get_log_level, get_logger, LOG_LEVELS
+from rvc import Config, RVC, set_log_level, get_log_level, get_logger, LOG_LEVELS
 
 
 def demo_logging_levels(input_path, model_path):
@@ -57,18 +57,18 @@ def demo_logging_levels(input_path, model_path):
     my_logger.info("This INFO won't appear either")
 
     # ------------------------------------------------------------------
-    # 5. RVClass per-instance override
+    # 5. RVC per-instance override
     # ------------------------------------------------------------------
-    print("\n=== 5. RVClass(log_level='info') override ===")
+    print("\n=== 5. RVC(log_level='info') override ===")
     set_log_level("error")  # global is 'error'
 
     config = Config(log_level="error")  # Config sets global to 'error'
     my_logger.error(f"After Config(log_level='error'): {get_log_level()}")
 
-    # But this RVClass instance overrides to 'info'
-    with RVClass(config=config, pth_path=model_path, log_level="info") as rvc:
-        my_logger.info("Now INFO appears again — RVClass overrode to 'info'")
-        my_logger.debug("DEBUG still hidden (RVClass set info, not debug)")
+    # But this RVC instance overrides to 'info'
+    with RVC(model_path, config, log_level="info") as rvc:
+        my_logger.info("Now INFO appears again — RVC overrode to 'info'")
+        my_logger.debug("DEBUG still hidden (RVC set info, not debug)")
 
         # ------------------------------------------------------------------
         # 6. Run a conversion — log output reflects the level set above
@@ -79,7 +79,7 @@ def demo_logging_levels(input_path, model_path):
         if Path(output_path).exists():
             Path(output_path).unlink()
 
-        rvc.run(
+        rvc.convert(
             input_path=input_path,
             output_path=output_path,
             pitch=0,

@@ -1,12 +1,12 @@
 """RVC inference sub-package.
 
-Exposes the public Python API entry points (`RVClass`, `infer_main`,
+Exposes the public Python API entry points (`RVC`, `infer_main`,
 `run_inference_script`) so users can import either name:
 
     # recommended (class form)
-    from rvc import Config, RVClass
+    from rvc import RVC
 
-    rvc = RVClass(config=Config(), pth_path="model.pth")
+    rvc = RVC("model.pth")
     rvc.run("in.wav", "out.wav", pitch=12)
 
     # or function form (kept for backwards compatibility)
@@ -14,6 +14,6 @@ Exposes the public Python API entry points (`RVClass`, `infer_main`,
     from rvc.infer.infer import infer_main
 """
 
-from rvc.infer.infer import infer_main, run_inference_script, RVClass, VoiceConverter
+from rvc.infer.infer import infer_main, run_inference_script, RVC, RVClass, VoiceConverter
 
-__all__ = ["RVClass", "infer_main", "run_inference_script", "VoiceConverter"]
+__all__ = ["RVC", "RVClass", "infer_main", "run_inference_script", "VoiceConverter"]

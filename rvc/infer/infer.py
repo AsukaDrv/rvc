@@ -15,6 +15,7 @@ from rvc.lib.embedders import fairseq
 from rvc.tools.cut import cut, restore
 from rvc.infer.pipeline import Pipeline
 from rvc.utils import clear_gpu_cache, check_predictors, check_embedders, load_audio
+from rvc.lib.logging import get_logger, set_log_level
 from rvc.lib.algorithm.synthesizers import Synthesizer
 from rvc.lib.config import Config
 
@@ -53,150 +54,155 @@ DEFAULT_OPTIONS = dict(
 )
 
 
-class RVClass:
-    """Simple RVC inference interface. The model is loaded once and reused.
+class RVC:
+    """Voice conversion and AI covers. The voice model is loaded once.
 
-        from rvc import Config, RVClass
+        from rvc import RVC
 
-        config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
+        with RVC("voice.pth", index="voice.index") as rvc:
+            rvc.convert("vocals.wav", "out.wav", pitch=12)   # one file
+            rvc.convert("./folder", pitch=12)                # whole folder
+            rvc.cover("song.mp3", "cover.wav")               # separate + convert + mix
 
-        with RVClass(config, "model.pth") as rvc:
-            rvc.run("in.wav", "out.wav", pitch=12)   # one file
-            rvc.run("./audio_folder", pitch=12)      # whole folder
-
-    Every option in ``DEFAULT_OPTIONS`` can be passed as a keyword argument.
-    ``f0_method`` and ``embedder_model`` are taken from ``config`` unless you
-    override them for a single call, e.g. ``rvc.run("in.wav", f0_method="crepe-large")``.
+    Any key of ``DEFAULT_OPTIONS``, plus ``f0_method`` and ``embedder_model``,
+    can be passed to ``convert`` and ``cover``.
     """
 
-    def __init__(self, config, pth_path, sid=0, log_level=None):
-        if not pth_path or not os.path.isfile(pth_path) or not pth_path.endswith(".pth"):
-            raise FileNotFoundError(f"Please enter a valid model path (.pth): {pth_path!r}")
-
+    def __init__(self, model, config=None, *, index=None, sid=0, log_level=None):
+        if not model or not str(model).endswith(".pth") or not os.path.isfile(model):
+            raise FileNotFoundError(f"Voice model (.pth) not found: {model!r}")
         if log_level is not None:
-            from rvc.lib.logging import set_log_level
             set_log_level(log_level)
+        self.config = config or Config()
+        self.index = index
+        self._logger = get_logger("RVC")
+        self._separator = None
+        self._logger.info(f"Loading voice model: {model}")
+        self._engine = VoiceConverter(self.config, str(model), sid)
 
-        from rvc.lib.logging import get_logger
-        self._logger = get_logger("RVClass")
+    def convert(self, input_path, output_path="output.wav", **options):
+        """Convert a file and return the output path.
 
-        self.config = config
-        self.pth_path = pth_path
-        self.sid = sid
-
-        self._logger.info(f"Loading voice model: {pth_path}")
-        self._converter = VoiceConverter(config, pth_path, sid)
-
-    def _options(self, options):
-        """Merge user options with the defaults and make sure the models exist."""
-        unknown = set(options) - set(DEFAULT_OPTIONS) - {"f0_method", "embedder_model"}
-        if unknown:
-            raise TypeError(f"Unknown option(s): {', '.join(sorted(unknown))}")
-
-        merged = {**DEFAULT_OPTIONS, **options}
-        merged["f0_method"] = options.get("f0_method") or self.config.f0_method
-        merged["embedder_model"] = options.get("embedder_model") or self.config.embedder_model
-
-        check_predictors(merged["f0_method"])
-        check_embedders(merged["embedder_model"])
-        return merged
-
-    def _convert_file(self, input_path, output_path, options):
-        self._logger.info(f"Converting '{input_path}' -> '{output_path}'")
-        self._converter.convert_audio(
-            audio_input_path=input_path,
-            audio_output_path=output_path,
-            **options,
-        )
-
-    def convert(self, input_path, output_path="./output.wav", **options):
-        """Convert one audio file. Returns False if the input file is missing."""
-        if not os.path.isfile(input_path):
-            self._logger.warning(f"Input file not found: {input_path}")
-            return False
-
-        self._convert_file(input_path, output_path, self._options(options))
-        return True
-
-    def convert_batch(self, input_dir, **options):
-        """Convert every audio file in a folder.
-
-        Results are saved next to the originals as ``<name>_output.<format>``.
+        If ``input_path`` is a folder, every audio file in it is saved as
+        ``<name>_output.<format>`` and the list of written paths is returned.
         """
-        files = sorted(
-            f for f in os.listdir(input_dir)
-            if f.lower().endswith(_AUDIO_EXTS)
-            and not os.path.splitext(f)[0].endswith("_output")  # skip old results
-        )
-        if not files:
-            self._logger.warning("No audio files found.")
-            return False
-
         options = self._options(options)
-        self._logger.info(f"Found {len(files)} audio files.")
-
-        failed = []
-        for name in files:
-            output = os.path.splitext(name)[0] + f"_output.{options['export_format']}"
-            try:
-                self._convert_file(
-                    os.path.join(input_dir, name), os.path.join(input_dir, output), options
-                )
-            except Exception as e:  # one bad file must not stop the batch
-                self._logger.warning(f"Failed to convert '{name}': {e}")
-                failed.append(name)
-
-        self._logger.info(f"Batch complete: {len(files) - len(failed)} ok, {len(failed)} failed.")
-        return not failed
-
-    def run(self, input_path, output_path="./output.wav", **options):
-        """Convert a file, or a whole folder if ``input_path`` is a directory."""
         if os.path.isdir(input_path):
-            return self.convert_batch(input_path, **options)
-        return self.convert(input_path, output_path, **options)
+            return self._convert_folder(input_path, options)
+        if not os.path.isfile(input_path):
+            raise FileNotFoundError(f"Input file not found: {input_path}")
+        self._logger.info(f"Converting '{input_path}' -> '{output_path}'")
+        self._engine.convert_audio(input_path, output_path, **options)
+        return output_path
 
-    def cleanup(self):
+    run = convert
+
+    def cover(self, song_path, output_path="cover.wav", *, keep_stems=None,
+              vocal_gain_db=0.0, instrumental_gain_db=0.0, separator=None, **options):
+        """Replace the singer of ``song_path`` with this voice."""
+        from rvc.cover import cover_song
+        from rvc.separation import Separator
+
+        if not os.path.isfile(song_path):  # fail before loading the separator
+            raise FileNotFoundError(f"Song not found: {song_path}")
+        if separator is None:
+            self._separator = self._separator or Separator(device=self.config.device)
+            separator = self._separator
+        return cover_song(self, separator, song_path, output_path, keep_stems,
+                          vocal_gain_db, instrumental_gain_db, options)
+
+    def close(self):
         """Release GPU memory."""
-        self._converter.cleanup()
+        self._separator = None
+        self._engine.cleanup()
+
+    cleanup = close
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
-        self.cleanup()
-        return False
+        self.close()
+
+    def _options(self, options):
+        unknown = set(options) - set(DEFAULT_OPTIONS) - {"f0_method", "embedder_model"}
+        if unknown:
+            raise TypeError(f"Unknown option(s): {', '.join(sorted(unknown))}")
+        merged = {**DEFAULT_OPTIONS, "index_path": self.index, **options}
+        merged["f0_method"] = options.get("f0_method") or self.config.f0_method
+        merged["embedder_model"] = options.get("embedder_model") or self.config.embedder_model
+        check_predictors(merged["f0_method"])
+        check_embedders(merged["embedder_model"])
+        return merged
+
+    def _convert_folder(self, folder, options):
+        names = sorted(
+            f for f in os.listdir(folder)
+            if f.lower().endswith(_AUDIO_EXTS)
+            and not os.path.splitext(f)[0].endswith("_output")  # skip old results
+        )
+        written = []
+        for name in names:
+            source = os.path.join(folder, name)
+            target = os.path.splitext(source)[0] + f"_output.{options['export_format']}"
+            try:
+                self._engine.convert_audio(source, target, **options)
+                written.append(target)
+            except Exception as e:  # one bad file must not stop the batch
+                self._logger.warning(f"Failed to convert '{name}': {e}")
+        self._logger.info(f"Batch complete: {len(written)} of {len(names)} converted.")
+        return written
+
+
+class RVClass(RVC):
+    """Old name and argument order, kept for existing scripts."""
+
+    def __init__(self, config, pth_path, sid=0, log_level=None):
+        super().__init__(pth_path, config, sid=sid, log_level=log_level)
 
 
 def infer_main(config, pth_path=None, input_path=None, output_path="./output.wav", sid=0, **options):
-    """One-shot conversion (loads the model on every call).
-
-    Kept for backwards compatibility. For several files, use :class:`RVClass`.
-    """
-    with RVClass(config, pth_path, sid) as rvc:
-        return rvc.run(input_path, output_path, **options)
+    """One-shot conversion, kept for existing scripts. Prefer :class:`RVC`."""
+    with RVC(pth_path, config, sid=sid) as rvc:
+        return rvc.convert(input_path, output_path, **options)
 
 
-# Alias used by the README and older scripts.
 run_inference_script = infer_main
 
 
 class VoiceConverter:
-    def __init__(self, config, model_path, sid = 0):
+    """Low-level engine: holds one loaded voice model. Most users want :class:`RVC`."""
+
+    sample_rate = 16000
+
+    def __init__(self, config, model_path, sid=0):
         self.config = config
         self.device = config.device
-        self.hubert_model = None
-        self.tgt_sr = None
-        self.net_g = None
-        self.vc = None
-        self.cpt = None
-        self.version = None
-        self.n_spk = None
-        self.use_f0 = None
-        self.loaded_model = None
-        self.vocoder = "Default"
-        self.sample_rate = 16000
         self.sid = sid
-        self.get_vc(model_path, sid)
+        self.hubert_model = None
+        self.loaded_model = model_path
+        self._load(model_path)
+
+    def _load(self, model_path):
+        cpt = torch.load(model_path, map_location="cpu")
+        weights = cpt["weight"]
+        cpt["config"][-3] = self.n_spk = weights["emb_g.weight"].shape[0]
+        self.tgt_sr = cpt["config"][-1]
+        self.use_f0 = cpt.get("f0", 1)
+        self.version = cpt.get("version", "v1")
+        self.vocoder = cpt.get("vocoder", "Default")
+        self.energy = cpt.get("energy", False)
+        if self.vocoder != "Default":
+            self.config.is_half = False
+
+        net_g = Synthesizer(*cpt["config"], use_f0=self.use_f0,
+                            text_enc_hidden_dim=768 if self.version == "v2" else 256,
+                            vocoder=self.vocoder, energy=self.energy)
+        del net_g.enc_q
+        net_g.load_state_dict(weights, strict=False)
+        net_g.eval().to(self.device)
+        self.net_g = net_g.half() if self.config.is_half else net_g.float()
+        self.vc = Pipeline(self.tgt_sr, self.config)
 
     def convert_audio(
         self,
@@ -285,62 +291,23 @@ class VoiceConverter:
             dtype=converted_chunks[0][2].dtype
         ) if split_audio else converted_chunks[0][2]
 
-        if self.tgt_sr != resample_sr and resample_sr > 0:
-            audio_output = librosa.resample(audio_output, orig_sr=self.tgt_sr, target_sr=resample_sr, res_type="soxr_vhq")
-            self.tgt_sr = resample_sr
+        output_sr = self.tgt_sr
+        if resample_sr > 0 and resample_sr != output_sr:
+            audio_output = librosa.resample(audio_output, orig_sr=output_sr, target_sr=resample_sr, res_type="soxr_vhq")
+            output_sr = resample_sr
 
         if clean_audio:
             from rvc.tools.noisereduce import reduce_noise
             audio_output = reduce_noise(
                 y=audio_output,
-                sr=self.tgt_sr,
+                sr=output_sr,
                 prop_decrease=clean_strength,
                 device=self.device
             )
 
-        sf.write(audio_output_path, audio_output, self.tgt_sr, format=export_format)
-
-    def get_vc(self, weight_root, sid):
-        if sid == "" or sid == []:
-            self.cleanup()
-            clear_gpu_cache()
-
-        if not self.loaded_model or self.loaded_model != weight_root:
-            self.loaded_model = weight_root
-            self.load_model()
-            if self.cpt is not None: self.setup()
+        sf.write(audio_output_path, audio_output, output_sr, format=export_format)
 
     def cleanup(self):
-        if self.hubert_model is not None:
-            del self.net_g, self.n_spk, self.vc, self.hubert_model, self.tgt_sr
-            self.hubert_model = self.net_g = self.n_spk = self.vc = self.tgt_sr = None
-            clear_gpu_cache()
-        if hasattr(self, 'cpt'):
-            del self.cpt
-            self.cpt = None
+        """Release the models and GPU memory."""
+        self.net_g = self.vc = self.hubert_model = None
         clear_gpu_cache()
-
-    def load_model(self):
-        if os.path.isfile(self.loaded_model): self.cpt = torch.load(self.loaded_model, map_location="cpu")
-        else: self.cpt = None
-
-    def setup(self):
-        if self.cpt is not None:
-            self.tgt_sr = self.cpt["config"][-1]
-            self.cpt["config"][-3] = self.cpt["weight"]["emb_g.weight"].shape[0]
-
-            self.use_f0 = self.cpt.get("f0", 1)
-            self.version = self.cpt.get("version", "v1")
-            self.vocoder = self.cpt.get("vocoder", "Default")
-            self.energy = self.cpt.get("energy", False)
-
-            if self.vocoder != "Default": self.config.is_half = False
-            self.net_g = Synthesizer(*self.cpt["config"], use_f0=self.use_f0, text_enc_hidden_dim=768 if self.version == "v2" else 256, vocoder=self.vocoder, energy=self.energy)
-            del self.net_g.enc_q
-
-            self.net_g.load_state_dict(self.cpt["weight"], strict=False)
-            self.net_g.eval().to(self.device)
-            self.net_g = (self.net_g.half() if self.config.is_half else self.net_g.float())
-            self.n_spk = self.cpt["config"][-3]
-
-            self.vc = Pipeline(self.tgt_sr, self.config)

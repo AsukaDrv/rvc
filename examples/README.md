@@ -6,12 +6,12 @@ Example scripts showing how to use the RVC Python API.
 
 | File | What it shows |
 |------|---------------|
-| [`infer.py`](./infer.py) | Basic single-file conversion using `RVClass` (recommended API) |
+| [`infer.py`](./infer.py) | Basic single-file conversion using `RVC` (recommended API) |
 | [`batch.py`](./batch.py) | Batch-convert every audio file in a directory |
 | [`multi_pitch.py`](./multi_pitch.py) | Convert the same audio with multiple pitch shifts (one model load, many runs) |
 | [`compare_f0.py`](./compare_f0.py) | A/B test different F0 extraction methods on the same input |
 | [`function_api.py`](./function_api.py) | Use the backwards-compatible `run_inference_script()` function |
-| [`logging_levels.py`](./logging_levels.py) | Control log verbosity via `Config`, `RVClass`, and `set_log_level()` |
+| [`logging_levels.py`](./logging_levels.py) | Control log verbosity via `Config`, `RVC`, and `set_log_level()` |
 | [`api_client.py`](./api_client.py) | Talk to the REST API server (`rvc-api`) from Python using `requests` |
 
 ## Quick start
@@ -48,15 +48,15 @@ python examples/api_client.py input.wav /path/to/model.pth output.wav --pitch 12
 ## The recommended pattern
 
 ```python
-from rvc import Config, RVClass
+from rvc import Config, RVC
 
 # f0_method and embedder_model are set once on Config
 config = Config(embedder_model="contentvec_base", f0_method="rmvpe")
 
-with RVClass(config, "model.pth") as rvc:
-    rvc.run("in.wav", "out.wav", pitch=12)                  # one file
-    rvc.run("./audio_folder", pitch=12)                     # whole folder
-    rvc.run("tricky.wav", "out.wav", f0_method="crepe-large")  # override for one call
+with RVC("model.pth", config) as rvc:
+    rvc.convert("in.wav", "out.wav", pitch=12)                  # one file
+    rvc.convert("./audio_folder", pitch=12)                     # whole folder
+    rvc.convert("tricky.wav", "out.wav", f0_method="crepe-large")  # override for one call
 ```
 
 See [`infer.py`](./infer.py) for the simplest end-to-end example.
