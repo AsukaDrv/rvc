@@ -58,7 +58,12 @@ dependencies = [
     "fastapi>=0.100.0",
     "uvicorn>=0.23.0",
     "python-multipart>=0.0.6",
-
+    # source separation
+    "ml_collections",
+    "pyyaml",
+    "beartype",
+    "rotary-embedding-torch",
+    "packaging",
 ]
 
 [project.optional-dependencies]
@@ -70,6 +75,19 @@ api = [
     "uvicorn>=0.23.0",
     "python-multipart>=0.0.6",
 ]
+# extra separation architectures
+separation-extra = [
+    "demucs",
+    "segmentation-models-pytorch",
+    "torchseg",
+    "asteroid",
+    "pytorch-lightning",
+    "torchmetrics",
+    "torch-audiomentations",
+    "pedalboard",
+    "spafe",
+    "pandas",
+]
 dev = [
     "pytest>=7.0.0",
     "black>=23.0.0",
@@ -79,7 +97,8 @@ dev = [
 ]
 
 [project.scripts]
-rvc = "rvc.infer.cli:main"
+rvc = "rvc.cli:main"
+uvr-cli = "rvc.separation.inference:proc_file"
 rvc-api = "rvc.api.app:main"
 
 [project.urls]

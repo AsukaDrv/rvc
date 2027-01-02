@@ -103,8 +103,6 @@ class RVClass:
 
     def _convert_file(self, input_path, output_path, options):
         self._logger.info(f"Converting '{input_path}' -> '{output_path}'")
-        if os.path.exists(output_path):
-            os.remove(output_path)
         self._converter.convert_audio(
             audio_input_path=input_path,
             audio_output_path=output_path,
@@ -137,14 +135,19 @@ class RVClass:
         options = self._options(options)
         self._logger.info(f"Found {len(files)} audio files.")
 
+        failed = []
         for name in files:
             output = os.path.splitext(name)[0] + f"_output.{options['export_format']}"
-            self._convert_file(
-                os.path.join(input_dir, name), os.path.join(input_dir, output), options
-            )
+            try:
+                self._convert_file(
+                    os.path.join(input_dir, name), os.path.join(input_dir, output), options
+                )
+            except Exception as e:  # one bad file must not stop the batch
+                self._logger.warning(f"Failed to convert '{name}': {e}")
+                failed.append(name)
 
-        self._logger.info("Batch conversion complete.")
-        return True
+        self._logger.info(f"Batch complete: {len(files) - len(failed)} ok, {len(failed)} failed.")
+        return not failed
 
     def run(self, input_path, output_path="./output.wav", **options):
         """Convert a file, or a whole folder if ``input_path`` is a directory."""
@@ -221,86 +224,81 @@ class VoiceConverter:
         proposal_pitch=False,
         proposal_pitch_threshold=255.0
     ):
-        try:
-            audio = load_audio(audio_input_path, self.sample_rate, formant_shifting=formant_shifting, formant_qfrency=formant_qfrency, formant_timbre=formant_timbre)
-            audio_max = np.abs(audio).max() / 0.95
-            if audio_max > 1: audio /= audio_max
+        audio = load_audio(audio_input_path, self.sample_rate, formant_shifting=formant_shifting, formant_qfrency=formant_qfrency, formant_timbre=formant_timbre)
+        audio_max = np.abs(audio).max() / 0.95
+        if audio_max > 1: audio /= audio_max
 
-            if not self.hubert_model:
-                if self.config.hubert_model is not None:
-                    self.hubert_model = self.config.hubert_model
-                else:
-                    check_embedders(embedder_model)
-                    embedder_model_path = os.path.join(os.getcwd(), "assets", "models", embedder_model + ".pt")
-                    if not os.path.exists(embedder_model_path): raise FileNotFoundError(f"[ERROR] Not found embedder: {embedder_model}")
+        if not self.hubert_model:
+            if self.config.hubert_model is not None:
+                self.hubert_model = self.config.hubert_model
+            else:
+                check_embedders(embedder_model)
+                embedder_model_path = os.path.join(os.getcwd(), "assets", "models", embedder_model + ".pt")
+                if not os.path.exists(embedder_model_path): raise FileNotFoundError(f"[ERROR] Not found embedder: {embedder_model}")
 
-                    models = fairseq.load_model(embedder_model_path).to(self.device).eval()
-                    self.hubert_model = models.half() if self.config.is_half else models.float()
+                models = fairseq.load_model(embedder_model_path).to(self.device).eval()
+                self.hubert_model = models.half() if self.config.is_half else models.float()
 
-            if split_audio:
-                chunks = cut(
-                    audio,
-                    self.sample_rate,
-                    db_thresh=-60,
-                    min_interval=500
+        if split_audio:
+            chunks = cut(
+                audio,
+                self.sample_rate,
+                db_thresh=-60,
+                min_interval=500
+            )
+            print(f"[INFO] Split Total: {len(chunks)}")
+        else: chunks = [(audio, 0, 0)]
+
+        converted_chunks = [
+            (
+                start,
+                end,
+                self.vc.pipeline(
+                    model=self.hubert_model,
+                    net_g=self.net_g,
+                    sid=self.sid,
+                    audio=waveform,
+                    f0_up_key=pitch,
+                    f0_method=f0_method,
+                    file_index=(
+                        (index_path or "").strip().strip('"').strip("\n").strip('"').strip().replace("trained", "added")
+                    ),
+                    index_rate=index_rate,
+                    pitch_guidance=self.use_f0,
+                    filter_radius=filter_radius,
+                    volume_envelope=volume_envelope,
+                    version=self.version,
+                    protect=protect,
+                    hop_length=hop_length,
+                    energy_use=self.energy,
+                    f0_autotune=f0_autotune,
+                    f0_autotune_strength=f0_autotune_strength,
+                    proposal_pitch=proposal_pitch,
+                    proposal_pitch_threshold=proposal_pitch_threshold
                 )
-                print(f"[INFO] Split Total: {len(chunks)}")
-            else: chunks = [(audio, 0, 0)]
+            ) for waveform, start, end in chunks
+        ]
 
-            converted_chunks = [
-                (
-                    start,
-                    end,
-                    self.vc.pipeline(
-                        model=self.hubert_model,
-                        net_g=self.net_g,
-                        sid=self.sid,
-                        audio=waveform,
-                        f0_up_key=pitch,
-                        f0_method=f0_method,
-                        file_index=(
-                            (index_path or "").strip().strip('"').strip("\n").strip('"').strip().replace("trained", "added")
-                        ),
-                        index_rate=index_rate,
-                        pitch_guidance=self.use_f0,
-                        filter_radius=filter_radius,
-                        volume_envelope=volume_envelope,
-                        version=self.version,
-                        protect=protect,
-                        hop_length=hop_length,
-                        energy_use=self.energy,
-                        f0_autotune=f0_autotune,
-                        f0_autotune_strength=f0_autotune_strength,
-                        proposal_pitch=proposal_pitch,
-                        proposal_pitch_threshold=proposal_pitch_threshold
-                    )
-                ) for waveform, start, end in chunks
-            ]
+        audio_output = restore(
+            converted_chunks,
+            total_len=len(audio),
+            dtype=converted_chunks[0][2].dtype
+        ) if split_audio else converted_chunks[0][2]
 
-            audio_output = restore(
-                converted_chunks,
-                total_len=len(audio),
-                dtype=converted_chunks[0][2].dtype
-            ) if split_audio else converted_chunks[0][2]
+        if self.tgt_sr != resample_sr and resample_sr > 0:
+            audio_output = librosa.resample(audio_output, orig_sr=self.tgt_sr, target_sr=resample_sr, res_type="soxr_vhq")
+            self.tgt_sr = resample_sr
 
-            if self.tgt_sr != resample_sr and resample_sr > 0:
-                audio_output = librosa.resample(audio_output, orig_sr=self.tgt_sr, target_sr=resample_sr, res_type="soxr_vhq")
-                self.tgt_sr = resample_sr
+        if clean_audio:
+            from rvc.tools.noisereduce import reduce_noise
+            audio_output = reduce_noise(
+                y=audio_output,
+                sr=self.tgt_sr,
+                prop_decrease=clean_strength,
+                device=self.device
+            )
 
-            if clean_audio:
-                from rvc.tools.noisereduce import reduce_noise
-                audio_output = reduce_noise(
-                    y=audio_output,
-                    sr=self.tgt_sr,
-                    prop_decrease=clean_strength,
-                    device=self.device
-                )
-
-            sf.write(audio_output_path, audio_output, self.tgt_sr, format=export_format)
-        except Exception as e:
-            import traceback
-            print(traceback.format_exc())
-            print(f"[ERROR] An error has occurred: {e}")
+        sf.write(audio_output_path, audio_output, self.tgt_sr, format=export_format)
 
     def get_vc(self, weight_root, sid):
         if sid == "" or sid == []:

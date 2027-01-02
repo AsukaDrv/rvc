@@ -11,6 +11,26 @@ A simple, high-quality voice conversion tool focused on simplicity and ease of u
 </div>
 
 
+## Separation & AI cover
+
+RVC and music source separation ship in one package (`pip install .`).
+
+```bash
+rvc cover -i song.mp3 -m voice.pth -idx voice.index -p 0 -o cover.wav
+rvc separate -i song.mp3 -o separated/
+rvc -i vocals.wav -m voice.pth -o out.wav     # plain conversion, as before
+rvc models --sort_by vocals --limit 10        # separation model leaderboard
+```
+
+```python
+from rvc import make_cover
+make_cover("song.mp3", "voice.pth", "cover.wav", pitch=0)
+```
+
+The default BS-Roformer model (several hundred MB) is downloaded to
+`assets/separation/` on first use. Other architectures need
+`pip install ".[separation-extra]"`. Only use voices you have permission to use.
+
 ## Key Features
 
 * **20+ pitch extraction methods**: pm, dio, crepe, fcpe, rmvpe, harvest, yin, pyin, swipe, djcm and more

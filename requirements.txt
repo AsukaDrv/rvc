@@ -28,3 +28,8 @@ edge-tts>=7.2.7
 fastapi>=0.100.0
 uvicorn>=0.23.0
 python-multipart>=0.0.6
+ml_collections
+pyyaml
+beartype
+rotary-embedding-torch
+packaging

@@ -43,6 +43,9 @@ from rvc.infer.infer import infer_main, RVClass
 # callable; existing scripts that used `infer_main` keep working.
 run_inference_script = infer_main
 
+# --- Source separation and AI cover --------------------------------------
+from rvc.cover import make_cover, mix_tracks
+
 # --- Configuration & inference building blocks ---------------------------
 from rvc.lib.config import Config, PREDICTOR_MODEL
 from rvc.infer.pipeline import Pipeline
@@ -76,6 +79,9 @@ __all__ = [
     "infer_main",
     "run_inference_script",
     "RVClass",
+    # Separation & cover
+    "make_cover",
+    "mix_tracks",
     # Config & inference
     "Config",
     "PREDICTOR_MODEL",
